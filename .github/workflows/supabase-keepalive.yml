@@ -1,0 +1,41 @@
+# Ablage im Repo: .github/workflows/supabase-keepalive.yml
+name: Supabase Keepalive
+
+on:
+  schedule:
+    # GitHub-Cron läuft in UTC:
+    # Winter (MEZ)  -> 08/11/14/17 Uhr deutscher Zeit
+    # Sommer (MESZ) -> 09/12/15/18 Uhr deutscher Zeit
+    - cron: "0 7,10,13,16 * * *"
+  workflow_dispatch: {}   # manueller Start über den Actions-Tab
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SUPABASE_URL: https://uijlqvtelkcwgebzezoc.supabase.co
+    steps:
+      - name: run_count erhöhen und last_run_at setzen
+        env:
+          SUPABASE_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_KEY}" ]; then
+            echo "::error::Secret SUPABASE_ANON_KEY fehlt"; exit 1
+          fi
+
+          response=$(curl -fsS --retry 3 --retry-delay 10 \
+            -X POST "${SUPABASE_URL}/rest/v1/rpc/keepalive_tick" \
+            -H "apikey: ${SUPABASE_KEY}" \
+            -H "Content-Type: application/json" \
+            -d '{}')
+
+          echo "Antwort: ${response}"
+
+          # Funktion liefert den neuen run_count; leer/null = keine Zeile aktualisiert
+          if ! echo "${response}" | jq -e 'if type=="array" then (length>0 and .[0]!=null) else .!=null end' > /dev/null; then
+            echo "::error::Keine Zeile in keepalive aktualisiert"; exit 1
+          fi
+
+          echo "### Keepalive OK – run_count: ${response}" >> "$GITHUB_STEP_SUMMARY"
