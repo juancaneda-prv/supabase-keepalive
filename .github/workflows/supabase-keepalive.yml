@@ -25,13 +25,22 @@ jobs:
             echo "::error::Secret SUPABASE_ANON_KEY fehlt"; exit 1
           fi
 
-          response=$(curl -fsS --retry 3 --retry-delay 10 \
+          raw=$(curl -sS --retry 3 --retry-delay 10 \
+            -w "\n%{http_code}" \
             -X POST "${SUPABASE_URL}/rest/v1/rpc/keepalive_tick" \
             -H "apikey: ${SUPABASE_KEY}" \
             -H "Content-Type: application/json" \
             -d '{}')
 
+          status=$(echo "${raw}" | tail -n1)
+          response=$(echo "${raw}" | sed '$d')
+
+          echo "HTTP-Status: ${status}"
           echo "Antwort: ${response}"
+
+          if [ "${status}" -ge 400 ]; then
+            echo "::error::Supabase antwortete mit HTTP ${status}: ${response}"; exit 1
+          fi
 
           # Funktion liefert den neuen run_count; leer/null = keine Zeile aktualisiert
           if ! echo "${response}" | jq -e 'if type=="array" then (length>0 and .[0]!=null) else .!=null end' > /dev/null; then
